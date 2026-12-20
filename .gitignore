@@ -1,0 +1,11 @@
+# Build output
+Build/
+
+# macOS metadata
+.DS_Store
+._*
+
+# Packaging archives
+*.zip
+*.tar.gz
+*.dmg
