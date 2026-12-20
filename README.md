@@ -4,7 +4,7 @@
 
 ## 下载预编译版
 
-- **[v1.0.0 — macOS Apple Silicon (arm64) 预编译包](https://github.com/LIangtakwai/gemini-antigravity-fx/releases/download/v1.0.0/GeminiAntigravityFX-macOS-arm64.zip)**（约 3.9 MB）
+- **[v1.0.0 — macOS Apple Silicon (arm64) 预编译包](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v1.0.0/GeminiAntigravityFX-macOS-arm64.zip)**（约 3.9 MB）
   - SHA-256：`9f1ca6cef8c890cf8325d5aab2e422004c6c424e1fbf2415eb881e2c200e24f6`
   - 下载解压后，将 `Gemini & Antigravity FX.app` 放到 `~/Applications`；若首次打开提示“无法验证开发者”，请先按[常见问题](#常见问题排查)解除隔离属性。Intel Mac 请使用下方源码自行编译。
 
@@ -38,7 +38,7 @@ xcode-select --install
 首次从 GitHub 获取时，先克隆仓库并进入目录：
 
 ```bash
-git clone https://github.com/LIangtakwai/gemini-antigravity-fx.git
+git clone https://github.com/uc590671-ctrl/gemini-antigravity-fx.git
 cd gemini-antigravity-fx
 ```
 
