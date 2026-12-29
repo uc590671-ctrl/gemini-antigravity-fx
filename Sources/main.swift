@@ -4,7 +4,9 @@ let args = CommandLine.arguments
 
 if let idx = args.firstIndex(of: "--render-test"), idx + 1 < args.count {
     let outDir = args[idx + 1]
-    FXOffscreenTester.renderContactSheets(outputDir: outDir)
+    let message = args.firstIndex(of: "--greeting").flatMap { $0 + 1 < args.count ? args[$0+1] : nil }
+    FXOffscreenTester.renderContactSheets(outputDir: outDir, message: message ?? GreetingText.original,
+                                          classic: args.contains("--classic"))
     exit(0)
 }
 

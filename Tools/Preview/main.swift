@@ -7,7 +7,16 @@ import CoreVideo
 import UniformTypeIdentifiers
 import ImageIO
 
+let args = CommandLine.arguments
 let res = FXMetalResources.shared
+let custom = args.firstIndex(of: "--greeting").flatMap { $0 + 1 < args.count ? args[$0+1] : nil }
+var layouts = [FXMode: GreetingLayout]()
+for mode in [FXMode.gemini, .antigravity, .chatGPT] {
+    let example = mode == .gemini ? GreetingText.original : (mode == .antigravity ? "Welcome home" : "你好，世界")
+    let text = custom ?? (args.contains("--demo") ? example : GreetingText.original)
+    layouts[mode] = GreetingLayout(text: text, mode: mode, classic: false, resources: res)
+    if GreetingText.normalized(text) != GreetingText.original { precondition(layouts[mode] != nil) }
+}
 let modes: [FXMode] = CommandLine.arguments.contains("--chatgpt") ? [.chatGPT] : [.gemini,.antigravity,.chatGPT]
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 
@@ -31,7 +40,7 @@ func draw(_ target: MTLTexture, _ mode: FXMode, _ time: Float, hello: Bool = tru
     let fx = classic ? res.buildParticleBuffer(for: mode, seed: 0x4242_CAFE) : nil
     res.encodeFrame(encoder: enc, mode: mode, withHello: hello,
         resolution: SIMD2(Float(target.width),Float(target.height)),time: time,dimStrength: dim,
-        scaleFactor: 2,particleBuffer: fx?.0,particleCount: fx?.1 ?? 0,classic: classic)
+        scaleFactor: 2,particleBuffer: fx?.0,particleCount: fx?.1 ?? 0,classic: classic, greeting: hello ? layouts[mode] : nil)
     enc.endEncoding()
     cmd.commit()
     cmd.waitUntilCompleted()
@@ -187,7 +196,6 @@ func preview(_ url: URL) throws {
     print("Finished \(count) frames: \(url.lastPathComponent)")
 }
 
-let args = CommandLine.arguments
 if args.contains("--thumbs") { thumbnails() }
 if args.contains("--check") { checkFrames() }
 if let i = args.firstIndex(of:"--movie") { try preview(URL(fileURLWithPath:args[i+1])) }

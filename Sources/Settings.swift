@@ -28,6 +28,17 @@ final class FXSettings {
         ])
     }
 
+    var greeting: String {
+        get { GreetingText.normalized(defaults.string(forKey: "fx.greeting") ?? "") }
+        set {
+            let text = GreetingText.normalized(newValue)
+            guard text != greeting else { return }
+            if text == GreetingText.original { defaults.removeObject(forKey: "fx.greeting") }
+            else { defaults.set(text, forKey: "fx.greeting") }
+            notifyChanged()
+        }
+    }
+
     var classic: Bool {
         get { defaults.bool(forKey: "fx.classic") }
         set { defaults.set(newValue, forKey: "fx.classic"); notifyChanged() }

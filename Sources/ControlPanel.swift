@@ -2,7 +2,7 @@ import AppKit
 
 /// Sleek frosted-glass macOS desktop preview & configuration panel accessible from the menu bar.
 @MainActor
-final class FXControlPanelController: NSWindowController {
+final class FXControlPanelController: NSWindowController, NSTextFieldDelegate {
     static let shared = FXControlPanelController()
 
     private var autoTriggerSwitch: NSSwitch!
@@ -14,13 +14,15 @@ final class FXControlPanelController: NSWindowController {
     private var statusDot: NSView!
     private var statusLabel: NSTextField!
     private var styleSwitch: NSSegmentedControl!
+    private let greetingField = NSTextField()
+    private var editingGreeting = false
     private var descriptions = [NSTextField]()
     private var thumbnails = [NSImageView]()
     private var currentStyle: Bool?
 
     private init() {
         let width: CGFloat = 736
-        let height: CGFloat = 638
+        let height: CGFloat = 660
         let panel = NSPanel(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
             styleMask: [.titled, .closable, .fullSizeContentView],
@@ -128,8 +130,8 @@ final class FXControlPanelController: NSWindowController {
             launchAction: #selector(launchChatGPT)
         ))
 
-        // Apple-style Standalone "hello, Dede" Showcase Banner Card
-        let helloBannerH: CGFloat = 56
+        // One shared greeting for the launch and login animations.
+        let helloBannerH: CGFloat = 78
         let helloBannerY: CGFloat = cardY - 12 - helloBannerH
         let banner = NSView(frame: NSRect(x: 24, y: helloBannerY, width: width - 48, height: helloBannerH))
         banner.wantsLayer = true
@@ -139,19 +141,36 @@ final class FXControlPanelController: NSWindowController {
         banner.layer?.borderColor = NSColor.white.withAlphaComponent(0.10).cgColor
         root.addSubview(banner)
 
-        let hTitle = makeLabel("登录问候「hello, Dede」", size: 13.5, weight: .semibold, color: .white)
-        hTitle.frame = NSRect(x: 16, y: 28, width: 320, height: 19)
-        banner.addSubview(hTitle)
+        let title = makeLabel("问候语", size: 13, weight: .semibold, color: .white)
+        title.frame = NSRect(x: 16, y: 46, width: 58, height: 19)
+        banner.addSubview(title)
+        let hint = makeLabel("用于应用启动和登录动画，修改后自动保存", size: 11, weight: .regular,
+                             color: NSColor.white.withAlphaComponent(0.65))
+        hint.frame = NSRect(x: 73, y: 47, width: 405, height: 16)
+        banner.addSubview(hint)
 
-        let hSub = makeLabel("单独播放彩色手写问候，不受启动特效风格影响", size: 11, weight: .regular, color: NSColor.white.withAlphaComponent(0.62))
-        hSub.frame = NSRect(x: 16, y: 10, width: 340, height: 15)
-        banner.addSubview(hSub)
+        greetingField.frame = NSRect(x: 16, y: 12, width: banner.frame.width - 260, height: 27)
+        greetingField.placeholderString = GreetingText.original
+        greetingField.bezelStyle = .roundedBezel
+        greetingField.font = .systemFont(ofSize: 14)
+        greetingField.usesSingleLineMode = true
+        greetingField.lineBreakMode = .byTruncatingTail
+        greetingField.isAutomaticTextCompletionEnabled = false
+        greetingField.setAccessibilityLabel("问候语")
+        greetingField.delegate = self
+        greetingField.target = self
+        greetingField.action = #selector(commitGreeting)
+        banner.addSubview(greetingField)
 
-        let hBtn = NSButton(title: "预览登录问候", target: self, action: #selector(previewHello))
-        hBtn.bezelStyle = .rounded
-        hBtn.contentTintColor = NSColor.white
-        hBtn.frame = NSRect(x: banner.frame.width - 156, y: 14, width: 142, height: 28)
-        banner.addSubview(hBtn)
+        let reset = NSButton(title: "恢复默认", target: self, action: #selector(restoreGreeting))
+        reset.bezelStyle = .rounded
+        reset.frame = NSRect(x: banner.frame.width - 234, y: 10, width: 92, height: 30)
+        banner.addSubview(reset)
+
+        let preview = NSButton(title: "预览登录问候", target: self, action: #selector(previewHello))
+        preview.bezelStyle = .rounded
+        preview.frame = NSRect(x: banner.frame.width - 138, y: 10, width: 124, height: 30)
+        banner.addSubview(preview)
 
         // Settings Group
         let settingsY: CGFloat = 18
@@ -166,11 +185,11 @@ final class FXControlPanelController: NSWindowController {
 
         let rows: [(String, String, Selector, (NSSwitch) -> Void)] = [
             ("应用启动时播放", "适用于 Gemini、Antigravity、Antigravity IDE 和 ChatGPT", #selector(toggleAutoTrigger), { self.autoTriggerSwitch = $0 }),
-            ("在图标下方手写「hello, Dede」", "关闭后只播放图标动画", #selector(toggleHello), { self.helloSwitch = $0 }),
+            ("在图标下方显示问候语", "关闭后只播放图标动画", #selector(toggleHello), { self.helloSwitch = $0 }),
             ("切回应用时重播", "两次切回重播至少间隔 15 秒", #selector(toggleUnhide), { self.unhideSwitch = $0 }),
             ("轻微调暗背景", "让图标在明亮的窗口上更清晰", #selector(toggleFocusDim), { self.focusDimSwitch = $0 }),
             ("登录时启动", "登录 Mac 后在菜单栏运行", #selector(toggleLogin), { self.loginSwitch = $0 }),
-            ("登录时播放手写问候", "搭配「登录时启动」使用，在桌面播放一次", #selector(toggleBootHello), { self.bootHelloSwitch = $0 })
+            ("登录时播放问候语", "搭配「登录时启动」使用，在桌面播放一次", #selector(toggleBootHello), { self.bootHelloSwitch = $0 })
         ]
 
         let rowH = settingsH / CGFloat(rows.count)
@@ -260,6 +279,7 @@ final class FXControlPanelController: NSWindowController {
 
     private func refreshState() {
         let s = FXSettings.shared
+        if !editingGreeting { greetingField.stringValue = s.greeting }
         styleSwitch.selectedSegment = s.classic ? 1 : 0
         if currentStyle != s.classic {
             currentStyle = s.classic
@@ -287,7 +307,43 @@ final class FXControlPanelController: NSWindowController {
         }
     }
 
+    func controlTextDidBeginEditing(_ notification: Notification) {
+        editingGreeting = true
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        // Do not replace the field contents or save phonetic input during IME composition.
+        guard (greetingField.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        editingGreeting = true
+        FXSettings.shared.greeting = greetingField.stringValue
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        editingGreeting = false
+        saveGreeting()
+    }
+
+    private func saveGreeting() {
+        let text = GreetingText.normalized(greetingField.stringValue)
+        if greetingField.stringValue != text { greetingField.stringValue = text }
+        FXSettings.shared.greeting = text
+    }
+
+    @objc private func commitGreeting() {
+        if window?.firstResponder === greetingField.currentEditor() {
+            window?.makeFirstResponder(nil)
+        }
+        saveGreeting()
+    }
+
+    @objc private func restoreGreeting() {
+        window?.makeFirstResponder(nil)
+        greetingField.stringValue = GreetingText.original
+        saveGreeting()
+    }
+
     private func preview(_ mode: FXMode) {
+        commitGreeting()
         window?.orderOut(nil)
         FXOverlayController.shared.play(mode: mode) { [weak self] in
             self?.window?.makeKeyAndOrderFront(nil)
@@ -297,10 +353,10 @@ final class FXControlPanelController: NSWindowController {
     @objc private func previewGemini() { preview(.gemini) }
     @objc private func previewAntigravity() { preview(.antigravity) }
     @objc private func previewChatGPT() { preview(.chatGPT) }
-    @objc private func launchChatGPT() { window?.orderOut(nil); AppLauncher.launchAndPlay(.chatGPT) }
+    @objc private func launchChatGPT() { commitGreeting(); window?.orderOut(nil); AppLauncher.launchAndPlay(.chatGPT) }
     @objc private func previewHello() { preview(.hello) }
-    @objc private func launchGemini() { window?.orderOut(nil); AppLauncher.launchAndPlay(.gemini) }
-    @objc private func launchAntigravity() { window?.orderOut(nil); AppLauncher.launchAndPlay(.antigravity) }
+    @objc private func launchGemini() { commitGreeting(); window?.orderOut(nil); AppLauncher.launchAndPlay(.gemini) }
+    @objc private func launchAntigravity() { commitGreeting(); window?.orderOut(nil); AppLauncher.launchAndPlay(.antigravity) }
 
     @objc private func selectStyle() { FXSettings.shared.classic = styleSwitch.selectedSegment == 1 }
     @objc private func toggleAutoTrigger() { FXSettings.shared.autoTrigger = (autoTriggerSwitch.state == .on) }

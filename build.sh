@@ -22,6 +22,7 @@ swiftc -O \
     -framework CoreGraphics \
     -framework ImageIO \
     -framework UniformTypeIdentifiers \
+    "$ROOT/Sources/Greeting.swift" \
     "$ROOT/Sources/Knot.swift" \
     "$ROOT/Sources/Prism.swift" \
     "$ROOT/Sources/Shaders.swift" \

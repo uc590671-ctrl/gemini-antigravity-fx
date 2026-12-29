@@ -78,6 +78,7 @@ final class FXMetalResources {
     let device: MTLDevice
     let commandQueue: MTLCommandQueue
     let prismPipeline: MTLRenderPipelineState
+    let greetingPipeline: MTLRenderPipelineState
     let knotPipeline: MTLRenderPipelineState
     let silverPipeline: MTLRenderPipelineState
     let silverNibPipeline: MTLRenderPipelineState
@@ -105,8 +106,10 @@ final class FXMetalResources {
         self.commandQueue = queue
 
         do {
-            let library = try dev.makeLibrary(source: FXShaders.source + "\n" + Prism.source + "\n" + Knot.source, options: nil)
+            let library = try dev.makeLibrary(source: FXShaders.source + "\n" + Prism.source + "\n" + Knot.source + "\n" + GreetingLayout.source, options: nil)
             guard let fullVert = library.makeFunction(name: "fullscreenVertex"),
+                  let textVert = library.makeFunction(name: "greetingVertex"),
+                  let textFrag = library.makeFunction(name: "greetingFragment"),
                   let knotFrag = library.makeFunction(name: "knotFragment"),
                   let prismFrag = library.makeFunction(name: "prismFragment"),
                   let silverVert = library.makeFunction(name: "silverVertex"),
@@ -148,6 +151,7 @@ final class FXMetalResources {
                 return d
             }
 
+            self.greetingPipeline = try dev.makeRenderPipelineState(descriptor: makePremulBlendPass(textVert, textFrag))
             self.knotPipeline = try dev.makeRenderPipelineState(descriptor: makeOpaquePass(knotFrag))
             self.prismPipeline = try dev.makeRenderPipelineState(descriptor: makeOpaquePass(prismFrag))
             self.silverPipeline = try dev.makeRenderPipelineState(descriptor: makePremulBlendPass(silverVert, silverFrag))
@@ -223,7 +227,7 @@ final class FXMetalResources {
         return tex
     }
 
-    func buildParticleBuffer(for mode: FXMode, seed: UInt64 = 0x5EED_CAFE) -> (MTLBuffer, Int) {
+    func buildParticleBuffer(for mode: FXMode, seed: UInt64 = 0x5EED_CAFE, greeting: GreetingLayout? = nil) -> (MTLBuffer, Int) {
         var rng = SeededRNG(state: seed ^ UInt64(mode.rawValue + 1) &* 0x1111_2222_3333_4444)
         var particles: [FXParticleData] = []
 
@@ -313,7 +317,7 @@ final class FXMetalResources {
             for i in 0..<count {
                 let u = Float(i) / Float(count)
                 let tip = calligraphy.penTip(at: max(0.01, min(0.99, u)))
-                let origin = tip.pos * scale + SIMD2<Float>(rng.range(-0.012, 0.012), rng.range(-0.012, 0.012))
+                let origin = (greeting?.trail(at: u) ?? tip.pos * scale) + SIMD2<Float>(rng.range(-0.012, 0.012), rng.range(-0.012, 0.012))
                 let angle = rng.range(0, Float.pi * 2.0)
                 let vel = SIMD2<Float>(cos(angle), sin(angle)) * rng.range(0.025, 0.085)
 
@@ -359,7 +363,8 @@ final class FXMetalResources {
         scaleFactor: Float,
         particleBuffer: MTLBuffer?,
         particleCount: Int,
-        classic: Bool = false
+        classic: Bool = false,
+        greeting: GreetingLayout? = nil
     ) {
         let modern = !classic && mode != .hello
         let dur = mode.duration(withHello: withHello, classic: classic)
@@ -437,6 +442,17 @@ final class FXMetalResources {
                 let exitLift: Float = modern ? -0.014 * smoothExit : -(mode == .antigravity ? 0.040 : 0.014) * exitP * exitP
                 let centerOffset = SIMD2<Float>(0.0, baseY + exitLift)
 
+                if let greeting {
+                    var text = GreetingUniforms(resolution: resolution, center: centerOffset,
+                                                size: greeting.dimensions, progress: writeP,
+                                                alpha: brushAlpha, time: time, silver: modern ? 1 : 0)
+                    enc.setRenderPipelineState(greetingPipeline)
+                    enc.setVertexBytes(&text, length: MemoryLayout<GreetingUniforms>.stride, index: 0)
+                    enc.setFragmentBytes(&text, length: MemoryLayout<GreetingUniforms>.stride, index: 0)
+                    enc.setFragmentTexture(greeting.ink, index: 0)
+                    enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                    return
+                }
                 var tip = calligraphy.penTip(at: writeP)
                 if modern {
                     // Match the additional word space in silverVertex.
@@ -515,6 +531,7 @@ final class FXViewRenderer: NSObject, MTKViewDelegate {
     private let withHello: Bool
     private let dimStrength: Float
     private let classic: Bool
+    private let greeting: GreetingLayout?
     private let particleBuffer: MTLBuffer?
     private let particleCount: Int
     private var startTime: CFTimeInterval?
@@ -528,7 +545,10 @@ final class FXViewRenderer: NSObject, MTKViewDelegate {
         let seed = UInt64(bitPattern: Int64(Date().timeIntervalSinceReferenceDate * 10000))
         let classic = FXSettings.shared.classic
         self.classic = classic
-        let built = (classic || mode == .hello) ? res.buildParticleBuffer(for: mode, seed: seed) : nil
+        let layout = withHello ? GreetingLayout(text: FXSettings.shared.greeting, mode: mode,
+                                                classic: classic, resources: res) : nil
+        self.greeting = layout
+        let built = (classic || mode == .hello) ? res.buildParticleBuffer(for: mode, seed: seed, greeting: layout) : nil
         self.particleBuffer = built?.0
         self.particleCount = built?.1 ?? 0
         self.onComplete = onComplete
@@ -573,7 +593,8 @@ final class FXViewRenderer: NSObject, MTKViewDelegate {
             scaleFactor: Float(view.window?.backingScaleFactor ?? 2.0),
             particleBuffer: particleBuffer,
             particleCount: particleCount,
-            classic: classic
+            classic: classic,
+            greeting: greeting
         )
 
         enc.endEncoding()
@@ -585,7 +606,7 @@ final class FXViewRenderer: NSObject, MTKViewDelegate {
 // MARK: - Offscreen Headless GPU Verification Renderer (--render-test)
 
 enum FXOffscreenTester {
-    static func renderContactSheets(outputDir: String) {
+    static func renderContactSheets(outputDir: String, message: String, classic: Bool) {
         let fm = FileManager.default
         try? fm.createDirectory(atPath: outputDir, withIntermediateDirectories: true)
 
@@ -611,10 +632,11 @@ enum FXOffscreenTester {
         ]
 
         for (mode, times, heroIdx) in specs {
-            let (pBuf, pCount) = res.buildParticleBuffer(for: mode, seed: 0x4242_CAFE)
+            let layout = GreetingLayout(text: message, mode: mode, classic: classic, resources: res)
+            let (pBuf, pCount) = res.buildParticleBuffer(for: mode, seed: 0x4242_CAFE, greeting: layout)
             var rawFrames: [[UInt8]] = []
 
-            for t in times {
+            for t in (classic && mode != .hello ? [0.20, 0.65, 1.22, 1.83, 2.75, 3.19] : times) {
                 let rpd = MTLRenderPassDescriptor()
                 rpd.colorAttachments[0].texture = targetTex
                 rpd.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
@@ -632,7 +654,9 @@ enum FXOffscreenTester {
                     dimStrength: 0.0,
                     scaleFactor: 2.0,
                     particleBuffer: pBuf,
-                    particleCount: pCount
+                    particleCount: pCount,
+                    classic: classic,
+                    greeting: layout
                 )
                 enc.endEncoding()
                 cmd.commit()

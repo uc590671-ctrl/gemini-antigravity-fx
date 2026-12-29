@@ -144,6 +144,20 @@ final class FXAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         NSApp.setActivationPolicy(.accessory)
+        // Accessory apps need an Edit menu for standard field-editor shortcuts.
+        let mainMenu = NSMenu()
+        let edit = NSMenu(title: "编辑")
+        let group = NSMenuItem(title: "编辑", action: nil, keyEquivalent: "")
+        group.submenu = edit
+        mainMenu.addItem(NSMenuItem())
+        mainMenu.addItem(group)
+        edit.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        NSApp.mainMenu = mainMenu
         setupMenuBar()
         FXLaunchMonitor.shared.start()
 
@@ -210,7 +224,7 @@ final class FXAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pGPT.target = self
         menu.addItem(pGPT)
 
-        let pHello = NSMenuItem(title: "预览登录问候「hello, Dede」", action: #selector(menuPreviewHello), keyEquivalent: "3")
+        let pHello = NSMenuItem(title: "预览登录问候", action: #selector(menuPreviewHello), keyEquivalent: "3")
         pHello.target = self
         menu.addItem(pHello)
 
@@ -240,7 +254,7 @@ final class FXAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         autoItem.state = s.autoTrigger ? .on : .off
         menu.addItem(autoItem)
 
-        let helloItem = NSMenuItem(title: "同步手写「hello, Dede」", action: #selector(menuToggleHello), keyEquivalent: "")
+        let helloItem = NSMenuItem(title: "在图标下方显示问候语", action: #selector(menuToggleHello), keyEquivalent: "")
         helloItem.target = self
         helloItem.state = s.showHelloCalligraphy ? .on : .off
         menu.addItem(helloItem)
