@@ -10,11 +10,16 @@ enum FXMode: Int32, CaseIterable {
     case gemini = 0
     case antigravity = 1
     case hello = 2
+    case chatGPT = 3
 
-    func duration(withHello: Bool) -> Float {
+    func duration(withHello: Bool, classic: Bool = false) -> Float {
+        if !classic && self != .hello {
+            return (withHello ? 2.35 : 1.45) + (self == .gemini ? 0 : 0.10)
+        }
         switch self {
         case .gemini:      return withHello ? 3.55 : 2.55
         case .antigravity: return withHello ? 3.65 : 2.65
+        case .chatGPT:     return withHello ? 3.65 : 2.65
         case .hello:       return 3.55
         }
     }
@@ -23,6 +28,7 @@ enum FXMode: Int32, CaseIterable {
         switch self {
         case .gemini:      return "Gemini"
         case .antigravity: return "ANTIGRAVITY"
+        case .chatGPT:     return "ChatGPT"
         case .hello:       return "hello, Dede"
         }
     }
@@ -31,6 +37,7 @@ enum FXMode: Int32, CaseIterable {
         switch self {
         case .gemini:      return "gemini"
         case .antigravity: return "antigravity"
+        case .chatGPT:     return "chatgpt"
         case .hello:       return "hello"
         }
     }
@@ -70,6 +77,12 @@ final class FXMetalResources {
 
     let device: MTLDevice
     let commandQueue: MTLCommandQueue
+    let prismPipeline: MTLRenderPipelineState
+    let knotPipeline: MTLRenderPipelineState
+    let silverPipeline: MTLRenderPipelineState
+    let silverNibPipeline: MTLRenderPipelineState
+    let geminiLens: MTLTexture
+    let antigravityLens: MTLTexture
     let geminiPipeline: MTLRenderPipelineState
     let antigravityPipeline: MTLRenderPipelineState
     let helloBackdropPipeline: MTLRenderPipelineState
@@ -92,8 +105,13 @@ final class FXMetalResources {
         self.commandQueue = queue
 
         do {
-            let library = try dev.makeLibrary(source: FXShaders.source, options: nil)
+            let library = try dev.makeLibrary(source: FXShaders.source + "\n" + Prism.source + "\n" + Knot.source, options: nil)
             guard let fullVert = library.makeFunction(name: "fullscreenVertex"),
+                  let knotFrag = library.makeFunction(name: "knotFragment"),
+                  let prismFrag = library.makeFunction(name: "prismFragment"),
+                  let silverVert = library.makeFunction(name: "silverVertex"),
+                  let silverFrag = library.makeFunction(name: "silverFragment"),
+                  let silverNibFrag = library.makeFunction(name: "silverNib"),
                   let gemFrag = library.makeFunction(name: "geminiFragment"),
                   let agFrag = library.makeFunction(name: "antigravityFragment"),
                   let helloFrag = library.makeFunction(name: "helloBackdropFragment"),
@@ -130,6 +148,10 @@ final class FXMetalResources {
                 return d
             }
 
+            self.knotPipeline = try dev.makeRenderPipelineState(descriptor: makeOpaquePass(knotFrag))
+            self.prismPipeline = try dev.makeRenderPipelineState(descriptor: makeOpaquePass(prismFrag))
+            self.silverPipeline = try dev.makeRenderPipelineState(descriptor: makePremulBlendPass(silverVert, silverFrag))
+            self.silverNibPipeline = try dev.makeRenderPipelineState(descriptor: makePremulBlendPass(nibVert, silverNibFrag))
             self.geminiPipeline = try dev.makeRenderPipelineState(descriptor: makeOpaquePass(gemFrag))
             self.antigravityPipeline = try dev.makeRenderPipelineState(descriptor: makeOpaquePass(agFrag))
             self.helloBackdropPipeline = try dev.makeRenderPipelineState(descriptor: makeOpaquePass(helloFrag))
@@ -140,6 +162,8 @@ final class FXMetalResources {
             fatalError("Failed to compile Metal shaders: \(error)")
         }
 
+        self.geminiLens = Self.loadSDFTexture(device: dev, prefix: "gemini", suffix: "lens")
+        self.antigravityLens = Self.loadSDFTexture(device: dev, prefix: "antigravity", suffix: "lens")
         self.geminiAlbedo = Self.loadAlbedoTexture(device: dev, prefix: "gemini")
         self.geminiSDF = Self.loadSDFTexture(device: dev, prefix: "gemini")
         self.antigravityAlbedo = Self.loadAlbedoTexture(device: dev, prefix: "antigravity")
@@ -156,10 +180,7 @@ final class FXMetalResources {
         let candidates = [
             exeDir.appendingPathComponent("../Resources").appendingPathComponent(filename),
             exeDir.appendingPathComponent("../Assets").appendingPathComponent(filename),
-            exeDir.appendingPathComponent("Assets").appendingPathComponent(filename),
-            URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-                .appendingPathComponent("Assets")
-                .appendingPathComponent(filename)
+            exeDir.appendingPathComponent("Assets").appendingPathComponent(filename)
         ]
         for c in candidates where FileManager.default.fileExists(atPath: c.path) {
             return c
@@ -178,8 +199,8 @@ final class FXMetalResources {
         return try! loader.newTexture(URL: url, options: options)
     }
 
-    private static func loadSDFTexture(device: MTLDevice, prefix: String) -> MTLTexture {
-        let url = locateAsset("\(prefix)_sdf_rgba16f.bin")
+    private static func loadSDFTexture(device: MTLDevice, prefix: String, suffix: String = "sdf_rgba16f") -> MTLTexture {
+        let url = locateAsset("\(prefix)_\(suffix).bin")
         let data = try! Data(contentsOf: url)
         let size = 512
         let desc = MTLTextureDescriptor.texture2DDescriptor(
@@ -213,7 +234,7 @@ final class FXMetalResources {
         let cCyan   = SIMD3<Float>(0.36, 0.82, 1.00)
         let cWhite  = SIMD3<Float>(0.94, 0.97, 1.00)
 
-        if mode == .gemini {
+        if mode == .gemini || mode == .chatGPT {
             let count = 96
             particles.reserveCapacity(count)
             for i in 0..<count {
@@ -336,11 +357,13 @@ final class FXMetalResources {
         time: Float,
         dimStrength: Float,
         scaleFactor: Float,
-        particleBuffer: MTLBuffer,
-        particleCount: Int
+        particleBuffer: MTLBuffer?,
+        particleCount: Int,
+        classic: Bool = false
     ) {
-        let dur = mode.duration(withHello: withHello)
-        let heroShiftY: Float = (mode != .hello && withHello) ? 0.072 : 0.0
+        let modern = !classic && mode != .hello
+        let dur = mode.duration(withHello: withHello, classic: classic)
+        let heroShiftY: Float = (mode != .hello && withHello) ? (modern ? 0.047 : 0.072) : 0.0
         var uniforms = FXUniforms(
             resolution: resolution,
             time: time,
@@ -352,7 +375,16 @@ final class FXMetalResources {
         )
 
         // Pass 1: Hero Icon / Aurora Backdrop
-        if mode == .gemini {
+        if mode == .chatGPT {
+            enc.setRenderPipelineState(knotPipeline)
+            enc.setFragmentBytes(&uniforms, length: MemoryLayout<FXUniforms>.stride, index: 0)
+            var classicFlag: UInt32 = classic ? 1 : 0
+            enc.setFragmentBytes(&classicFlag, length: MemoryLayout<UInt32>.stride, index: 1)
+        } else if modern {
+            enc.setRenderPipelineState(prismPipeline)
+            enc.setFragmentBytes(&uniforms, length: MemoryLayout<FXUniforms>.stride, index: 0)
+            enc.setFragmentTexture(mode == .gemini ? geminiLens : antigravityLens, index: 0)
+        } else if mode == .gemini {
             enc.setRenderPipelineState(geminiPipeline)
             enc.setFragmentBytes(&uniforms, length: MemoryLayout<FXUniforms>.stride, index: 0)
             enc.setFragmentTexture(geminiAlbedo, index: 0)
@@ -368,39 +400,48 @@ final class FXMetalResources {
         }
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
 
-        // Pass 2: Instanced GPU Sparkles / Zero-G Bokeh Particles
-        enc.setRenderPipelineState(particlePipeline)
-        enc.setVertexBytes(&uniforms, length: MemoryLayout<FXUniforms>.stride, index: 0)
-        enc.setVertexBuffer(particleBuffer, offset: 0, index: 1)
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: particleCount)
+        // The original effects and standalone login greeting keep their particle pass.
+        if !modern, let particleBuffer {
+            if mode == .chatGPT { uniforms.mode = FXMode.gemini.rawValue }
+            enc.setRenderPipelineState(particlePipeline)
+            enc.setVertexBytes(&uniforms, length: MemoryLayout<FXUniforms>.stride, index: 0)
+            enc.setVertexBuffer(particleBuffer, offset: 0, index: 1)
+            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6, instanceCount: particleCount)
+        }
 
         // Pass 3: Apple-Style Live Handwritten Cursive "hello, Dede"!
         let showHello = (mode == .hello) || withHello
         if showHello {
-            let writeStart: Float = (mode == .hello) ? 0.16 : (mode == .gemini ? 0.78 : 0.84)
-            let writeDur: Float   = (mode == .hello) ? 2.15 : 1.72
+            let writeStart: Float = modern ? (mode == .gemini ? 0.48 : 0.56) : ((mode == .hello) ? 0.16 : (mode == .gemini ? 0.78 : 0.84))
+            let writeDur: Float   = modern ? 1.16 : ((mode == .hello) ? 2.15 : 1.72)
             let rawP = max(0.0, min(1.0, (time - writeStart) / writeDur))
             // Silky organic calligraphic pacing (smooth start & flourish finish, steady flowing middle)
-            let writeP: Float = rawP < 0.08
+            let legacyProgress: Float = rawP < 0.08
                 ? (rawP / 0.08) * (rawP / 0.08) * 0.08
                 : (rawP > 0.90
                     ? 0.90 + (1.0 - pow(1.0 - (rawP - 0.90) / 0.10, 2.0)) * 0.10
                     : rawP)
 
+            let writeP = modern ? rawP - 0.050 * sin(rawP * 2 * Float.pi) : legacyProgress
             let fadeIn = max(0.0, min(1.0, (time - writeStart) / 0.12))
-            let exitStart = dur - 0.62
-            let exitP = max(0.0, min(1.0, (time - exitStart) / 0.60))
-            let fadeOut = 1.0 - exitP * exitP * exitP
+            let exitStart = dur - (modern ? 0.47 : 0.62)
+            let exitP = max(0.0, min(1.0, (time - exitStart) / (modern ? 0.47 : 0.60)))
+            let smoothExit = exitP * exitP * (3.0 - 2.0 * exitP)
+            let fadeOut = 1.0 - (modern ? smoothExit : exitP * exitP * exitP)
             let brushAlpha = fadeIn * fadeOut
 
             if brushAlpha > 0.002 && writeP > 0.001 {
-                let scale: Float = (mode == .hello) ? 0.230 : 0.132
-                let baseY: Float = (mode == .hello) ? 0.000 : (mode == .gemini ? 0.188 : 0.200)
+                let scale: Float = modern ? 0.057 : ((mode == .hello) ? 0.230 : 0.132)
+                let baseY: Float = modern ? 0.103 : ((mode == .hello) ? 0.000 : (mode == .gemini ? 0.188 : 0.200))
                 // Gentle weightless upward drift on exit (stronger in Antigravity mode!)
-                let exitLift = -(mode == .antigravity ? 0.040 : 0.014) * exitP * exitP
+                let exitLift: Float = modern ? -0.014 * smoothExit : -(mode == .antigravity ? 0.040 : 0.014) * exitP * exitP
                 let centerOffset = SIMD2<Float>(0.0, baseY + exitLift)
 
-                let tip = calligraphy.penTip(at: writeP)
+                var tip = calligraphy.penTip(at: writeP)
+                if modern {
+                    // Match the additional word space in silverVertex.
+                    tip.pos.x += tip.pos.x < 0 ? -0.073 : 0.073
+                }
                 let nibEnv = (writeP > 0.005 && writeP < 0.992)
                     ? tip.active * min(1.0, writeP / 0.04) * min(1.0, (1.0 - writeP) / 0.05)
                     : 0.0
@@ -417,7 +458,7 @@ final class FXMetalResources {
                     passKind: 0.0,
                     penActive: nibEnv
                 )
-                enc.setRenderPipelineState(brushPipeline)
+                enc.setRenderPipelineState(modern ? silverPipeline : brushPipeline)
                 enc.setVertexBuffer(calligraphy.vertexBuffer, offset: 0, index: 0)
                 enc.setVertexBytes(&bUniforms, length: MemoryLayout<FXBrushUniforms>.stride, index: 1)
                 enc.setFragmentBytes(&bUniforms, length: MemoryLayout<FXBrushUniforms>.stride, index: 1)
@@ -443,7 +484,7 @@ final class FXMetalResources {
 
                 // 3c. Radiant Live Starlight Pen Nib (✦) gliding along the tip while writing!
                 if nibEnv > 0.01 {
-                    enc.setRenderPipelineState(penNibPipeline)
+                    enc.setRenderPipelineState(modern ? silverNibPipeline : penNibPipeline)
                     enc.setVertexBytes(&bUniforms, length: MemoryLayout<FXBrushUniforms>.stride, index: 0)
                     enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
                 }
@@ -473,9 +514,10 @@ final class FXViewRenderer: NSObject, MTKViewDelegate {
     private let mode: FXMode
     private let withHello: Bool
     private let dimStrength: Float
-    private let particleBuffer: MTLBuffer
+    private let classic: Bool
+    private let particleBuffer: MTLBuffer?
     private let particleCount: Int
-    private let startTime: CFTimeInterval
+    private var startTime: CFTimeInterval?
     private let onComplete: () -> Void
     private var completed = false
 
@@ -484,10 +526,11 @@ final class FXViewRenderer: NSObject, MTKViewDelegate {
         self.withHello = withHello
         self.dimStrength = dimStrength
         let seed = UInt64(bitPattern: Int64(Date().timeIntervalSinceReferenceDate * 10000))
-        let built = res.buildParticleBuffer(for: mode, seed: seed)
-        self.particleBuffer = built.0
-        self.particleCount = built.1
-        self.startTime = CACurrentMediaTime()
+        let classic = FXSettings.shared.classic
+        self.classic = classic
+        let built = (classic || mode == .hello) ? res.buildParticleBuffer(for: mode, seed: seed) : nil
+        self.particleBuffer = built?.0
+        self.particleCount = built?.1 ?? 0
         self.onComplete = onComplete
         super.init()
     }
@@ -495,8 +538,10 @@ final class FXViewRenderer: NSObject, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
-        let elapsed = Float(CACurrentMediaTime() - startTime)
-        if elapsed >= mode.duration(withHello: withHello) {
+        let now = CACurrentMediaTime()
+        if startTime == nil { startTime = now }
+        let elapsed = Float(now - (startTime ?? now))
+        if elapsed >= mode.duration(withHello: withHello, classic: classic) {
             if !completed {
                 completed = true
                 view.isPaused = true
@@ -527,7 +572,8 @@ final class FXViewRenderer: NSObject, MTKViewDelegate {
             dimStrength: dimStrength,
             scaleFactor: Float(view.window?.backingScaleFactor ?? 2.0),
             particleBuffer: particleBuffer,
-            particleCount: particleCount
+            particleCount: particleCount,
+            classic: classic
         )
 
         enc.endEncoding()
@@ -558,8 +604,9 @@ enum FXOffscreenTester {
         let targetTex = res.device.makeTexture(descriptor: texDesc)!
 
         let specs: [(FXMode, [Float], Int)] = [
-            (.gemini,      [0.36, 0.92, 1.45, 2.10, 2.65, 3.20], 4),
-            (.antigravity, [0.45, 1.05, 1.60, 2.25, 2.75, 3.25], 4),
+            (.gemini,      [0.18, 0.35, 0.66, 1.15, 1.76, 2.10], 4),
+            (.antigravity, [0.21, 0.40, 0.73, 1.25, 1.83, 2.20], 4),
+            (.chatGPT,     [0.16, 0.31, 0.64, 1.15, 1.86, 2.20], 4),
             (.hello,       [0.45, 0.95, 1.45, 1.95, 2.55, 3.15], 4)
         ]
 
@@ -593,6 +640,10 @@ enum FXOffscreenTester {
 
                 var bgra = [UInt8](repeating: 0, count: width * height * 4)
                 targetTex.getBytes(&bgra, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
+                if mode != .hello {
+                    writeSingleComposite(bgra: bgra, width: width, height: height, darkBg: true,
+                                         outPath: "\(outputDir)/\(mode.assetPrefix)_t\(t).png")
+                }
                 rawFrames.append(bgra)
             }
 

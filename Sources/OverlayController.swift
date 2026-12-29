@@ -20,12 +20,13 @@ final class FXOverlayController {
         let frame = screen.frame
 
         let win = NSWindow(
-            contentRect: frame,
+            contentRect: NSRect(origin: .zero, size: frame.size),
             styleMask: [.borderless],
             backing: .buffered,
             defer: false,
             screen: screen
         )
+        win.setFrameOrigin(frame.origin)
         win.isOpaque = false
         win.backgroundColor = .clear
         win.hasShadow = false
@@ -43,7 +44,7 @@ final class FXOverlayController {
         metalView.colorPixelFormat = .bgra8Unorm
         metalView.clearColor = MTLClearColorMake(0, 0, 0, 0)
         metalView.framebufferOnly = true
-        metalView.preferredFramesPerSecond = screen.maximumFramesPerSecond > 60 ? 120 : 60
+        metalView.preferredFramesPerSecond = min(120, max(60, screen.maximumFramesPerSecond))
         metalView.wantsLayer = true
         if let metalLayer = metalView.layer as? CAMetalLayer {
             metalLayer.isOpaque = false
@@ -53,8 +54,9 @@ final class FXOverlayController {
 
         let withHello = (mode == .hello) || FXSettings.shared.showHelloCalligraphy
         let dimStrength: Float = FXSettings.shared.focusDim ? 0.28 : 0.0
-        let fxRenderer = FXViewRenderer(mode: mode, withHello: withHello, dimStrength: dimStrength) { [weak self] in
-            self?.finishPlayback()
+        let fxRenderer = FXViewRenderer(mode: mode, withHello: withHello, dimStrength: dimStrength) { [weak self, weak win] in
+            guard let self, let win, self.window === win else { return }
+            self.finishPlayback()
         }
         metalView.delegate = fxRenderer
         container.addSubview(metalView)

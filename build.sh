@@ -22,6 +22,8 @@ swiftc -O \
     -framework CoreGraphics \
     -framework ImageIO \
     -framework UniformTypeIdentifiers \
+    "$ROOT/Sources/Knot.swift" \
+    "$ROOT/Sources/Prism.swift" \
     "$ROOT/Sources/Shaders.swift" \
     "$ROOT/Sources/CalligraphyPath.swift" \
     "$ROOT/Sources/FXRenderer.swift" \
@@ -41,6 +43,8 @@ cp "$ROOT/Assets/gemini_sdf_rgba16f.bin" "$RESOURCES/gemini_sdf_rgba16f.bin"
 cp "$ROOT/Assets/antigravity_albedo.png" "$RESOURCES/antigravity_albedo.png"
 cp "$ROOT/Assets/antigravity_color.png" "$RESOURCES/antigravity_color.png"
 cp "$ROOT/Assets/antigravity_sdf_rgba16f.bin" "$RESOURCES/antigravity_sdf_rgba16f.bin"
+
+cp "$ROOT"/Assets/*_lens.bin "$ROOT"/Assets/*_prism.png "$ROOT"/Assets/*_classic.png "$RESOURCES/"
 
 echo "Signing app bundle (ad-hoc)..."
 codesign --force --deep --sign - "$APP_BUNDLE"

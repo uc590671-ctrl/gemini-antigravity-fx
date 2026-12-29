@@ -15,6 +15,7 @@ if let idx = args.firstIndex(of: "--preview"), idx + 1 < args.count {
     let v = args[idx + 1].lowercased()
     if v == "gemini" { preview = .gemini }
     else if v == "antigravity" || v == "ag" { preview = .antigravity }
+    else if v == "chatgpt" || v == "gpt" { preview = .chatGPT }
     else if v == "hello" || v == "dede" { preview = .hello }
 }
 

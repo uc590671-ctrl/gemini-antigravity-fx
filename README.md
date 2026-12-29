@@ -1,138 +1,79 @@
-# Gemini & Antigravity FX — macOS 原生 Metal 启动与开机特效
+# 棱光 · macOS 应用启动特效
 
-基于 Swift + Metal 打造的 macOS 全透明桌面浮层动画应用（支持最高 120fps ProMotion，鼠标完全穿透、零第三方依赖）。
+打开 Gemini、Antigravity、Antigravity IDE 或 ChatGPT 时，菜单栏里的 **Gemini & Antigravity FX** 会在桌面上播放一段透明动画。动画由 Swift 和 Metal 实时渲染，播放期间可以照常点击窗口。
 
-## 下载预编译版
+**[下载 v2.1.0 · Apple 芯片 Mac](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.1.0/GeminiAntigravityFX-macOS-arm64.zip)** · [观看三款动画的演示视频](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.1.0/Prism-FX-2.1.mp4) · [所有版本](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases)
 
-- **[v1.0.0 — macOS Apple Silicon (arm64) 预编译包](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v1.0.0/GeminiAntigravityFX-macOS-arm64.zip)**（约 3.9 MB）
-  - SHA-256：`9f1ca6cef8c890cf8325d5aab2e422004c6c424e1fbf2415eb881e2c200e24f6`
-  - 下载解压后，将 `Gemini & Antigravity FX.app` 放到 `~/Applications`；若首次打开提示“无法验证开发者”，请先按[常见问题](#常见问题排查)解除隔离属性。Intel Mac 请使用下方源码自行编译。
+| Gemini | Antigravity | ChatGPT |
+| :---: | :---: | :---: |
+| ![光带汇聚成四角星](Assets/gemini_prism.png) | ![图标从光弧中升起](Assets/antigravity_prism.png) | ![六束银青色光带交织成结](Assets/chatgpt_prism.png) |
+| 星光汇聚 · 2.35 秒 | 悬浮光弧 · 2.45 秒 | 银青光结 · 2.45 秒 |
 
-## 功能亮点
+表中时长包含手写签名。关闭签名后，每段动画缩短约 0.9 秒。演示视频使用深色背景，实际播放时可以看见自己的桌面。
 
-- **Gemini 启动特效**：四色星芒汇聚 + 粒子爆发动画。
-- **Antigravity 启动特效**：反重力升空光效 + 粒子动画。
-- **Apple 风格手写「hello, Dede」**：基于 Catmull-Rom 样条曲线的 GPU 可变宽度流光连笔手写 + 笔尖星芒粒子，致敬经典 Mac 开机动画。
-- **自动监听触发**：驻留菜单栏，在从 Dock、聚焦搜索（Spotlight）或启动台打开 `Gemini` / `Antigravity` 时自动触发全屏透明特效。
-- **开机自启与登录问候**：一键注册 macOS `LaunchAgent` 实现开机静默驻留，并可选在每次登录桌面时播放一次手写问候动画。
-- **毛玻璃控制面板**：菜单栏图标点击可随时预览特效、打开对应应用、切换柔光微暗背景聚焦与开机自启选项。
+## 安装与升级
 
----
+需要 macOS 14 或更新版本，以及支持 Metal 的 Mac。预编译包适用于 Apple 芯片。Intel Mac 可按下方说明在本机编译。
 
-## 环境要求
+1. 下载并解压上方的 ZIP 文件。升级前，从菜单栏选择「退出特效监听」。
+2. 将 `Gemini & Antigravity FX.app` 放进 `~/Applications`，打开应用。为兼容原来的登录项，程序文件名保持不变。
+3. 在控制面板里点击任一应用的「预览动画」。选择右上角的「棱光」或「原版」，即可切换三款应用的风格。
+4. 打开「应用启动时播放」。如需每次登录 Mac 后自动驻留，再打开「登录时启动」。
 
-- **操作系统**：macOS 14.0 (Sonoma) 及以上
-- **芯片架构**：Apple Silicon (`arm64`) 或 Intel (`x86_64`，脚本自动识别当前本机架构)
-- **编译工具**：Xcode Command Line Tools（需包含 `swiftc` 与 `codesign`）
+安装包使用本地临时签名，未经 Apple 公证。如果 macOS 阻止打开，可以从源码在本机编译。下载包的 SHA-256 为 `62e626bb35a2b1cd743367b8dae42c67ae172273771a2ff39a913c2146b63ff4`。
 
-如未安装命令行工具，可先执行：
+## 触发与个性化
 
-```bash
-xcode-select --install
-```
+- **应用启动**　默认在应用启动时播放一次。若窗口已经在后台，可开启「切回应用时重播」。同一应用两次切回重播至少间隔 15 秒。
+- **手写签名**　「在图标下方手写『hello, Dede』」控制启动动画中的签名。「登录时播放手写问候」搭配「登录时启动」使用，单独播放彩色手写动画。
+- **背景**　亮色窗口上可以开启「轻微调暗背景」。浮层不接收鼠标事件，支持最高 120 fps。
+- **ChatGPT 与 Codex**　部分桌面版本共用应用标识。监听器会结合应用文件名和显示名称识别 ChatGPT，避免打开 Codex 时误触发。
 
----
+## 从源码编译
 
-## 快速部署与安装
+安装 Xcode 或 Xcode Command Line Tools 后，在终端运行以下命令。构建脚本自动使用当前架构，应用运行无需第三方依赖。
 
-首次从 GitHub 获取时，先克隆仓库并进入目录：
-
-```bash
+```sh
 git clone https://github.com/uc590671-ctrl/gemini-antigravity-fx.git
 cd gemini-antigravity-fx
-```
-
-### 方式一：一键编译并安装到 `~/Applications`（推荐）
-
-```bash
-chmod +x build.sh install.sh
-./install.sh
-```
-
-脚本会自动完成：
-1. 调用 `swiftc -O` 编译原生 Swift + Metal 可执行文件（无第三方依赖）；
-2. 打包图标与 SDF / Albedo 纹理资源到 `Build/Gemini & Antigravity FX.app`；
-3. 执行本地 Ad-hoc 签名；
-4. 安装到 `~/Applications/Gemini & Antigravity FX.app` 并自动启动控制面板。
-
-### 方式二：仅本地编译
-
-```bash
-chmod +x build.sh
 ./build.sh
 open "Build/Gemini & Antigravity FX.app"
 ```
 
-### 开启开机自动静默驻留 / 开机手写问候
+也可在仓库目录执行 `./install.sh`，编译并替换 `~/Applications` 中的同名应用。升级时请先退出旧版，再从安装位置打开新版。
 
-安装并打开应用后：
-- 在控制面板中打开 **「Mac 开机自动在菜单栏静默驻留」**（应用会自动向 `~/Library/LaunchAgents/com.dede.gemini-antigravity-fx.plist` 写入启动项，自动指向当前 `.app` 路径，无需手动改路径）。
-- 如希望每次开机登录桌面都自动播放手写动画，同时打开 **「Mac 开机登录时顺便写一次『hello, Dede』」**。
+## 命令行预览
 
----
-
-## 命令行启动参数
-
-可直接通过终端测试或集成到其他脚本：
-
-```bash
+```sh
 APP_BIN="$HOME/Applications/Gemini & Antigravity FX.app/Contents/MacOS/GeminiAntigravityFX"
 
-# 静默启动（仅驻留菜单栏，不弹出控制面板）
-"$APP_BIN" --silent
-
-# 静默启动并在登录时播放开机问候
-"$APP_BIN" --silent --boot-hello
-
-# 单次预览指定特效（播放完自动退出）
+# 单次预览，播放完自动退出
 "$APP_BIN" --preview gemini
 "$APP_BIN" --preview antigravity
+"$APP_BIN" --preview chatgpt
 "$APP_BIN" --preview hello
+
+# 静默驻留，按登录问候开关决定是否播放手写动画
+"$APP_BIN" --silent --boot-hello
 ```
 
----
+仅需静默驻留时使用 `--silent`。菜单栏里的「打开控制面板…」可随时恢复设置窗口。
 
-## 项目目录结构
+## 渲染与测试
 
-```text
-.
-├── Assets/                        # 图标、Albedo 贴图与 RGBA16F SDF 距离场资源
-│   ├── AppIcon.icns
-│   ├── AppIcon_1024.png
-│   ├── AppIcon.iconset/
-│   ├── gemini_albedo.png
-│   ├── gemini_color.png
-│   ├── gemini_sdf_rgba16f.bin
-│   ├── antigravity_albedo.png
-│   ├── antigravity_color.png
-│   └── antigravity_sdf_rgba16f.bin
-├── Sources/
-│   ├── main.swift                 # 入口与命令行参数解析
-│   ├── AppDelegate.swift          # 菜单栏常驻、NSWorkspace 应用启动监听
-│   ├── ControlPanel.swift         # 毛玻璃预览与设置控制面板
-│   ├── OverlayController.swift    # 全透明鼠标穿透 Metal 浮层窗口管理
-│   ├── FXRenderer.swift           # Metal 渲染管线、粒子与纹理加载
-│   ├── Shaders.swift              # 内嵌 Metal Shader 源码
-│   ├── CalligraphyPath.swift      # Apple 风格连笔手写轨迹生成器
-│   └── Settings.swift             # UserDefaults 配置与 LaunchAgent 管理
-├── Info.plist                     # macOS App Bundle 元数据
-├── build.sh                       # 零依赖本地编译打包脚本
-├── install.sh                     # 一键编译并安装到 ~/Applications
-└── README.md
+`Sources/Prism.swift` 定义棱光材质、光弧与银色笔触，`Sources/Knot.swift` 生成 ChatGPT 的六股光带。`Sources/FXRenderer.swift` 负责时间控制和 Metal 渲染，`Sources/AppDelegate.swift` 负责启动监听。构建所需的曲面数据与预览图均已包含在 `Assets/` 中。
+
+在仓库根目录执行以下命令，可离屏检查动画并导出 1080p、60 fps 的演示视频。请为视频指定尚不存在的输出文件。
+
+```sh
+./Tools/preview.sh
+./Build/Preview --check
+./Build/Preview --movie "$PWD/Build/Prism.mp4"
+./Build/Preview --chatgpt --movie "$PWD/Build/ChatGPT.mp4"
 ```
 
----
+修改着色器后可用 `./Build/Preview --thumbs` 更新面板缩略图，再运行 `./build.sh` 打包。只有重新生成曲面数据时才需要 Python 3、NumPy 和 SciPy，脚本位于 `Tools/buildSurfaces.py`。
 
-## 常见问题排查
+## 卸载
 
-1. **首次打开提示“无法验证开发者”**：
-   - 本地自行运行 `./build.sh` 编译会自动进行本机 ad-hoc 签名，通常可直接运行。
-   - 若直接下载他人编译好的 `.app`，可在终端解除隔离属性后再打开：
-     ```bash
-     xattr -dr com.apple.quarantine "$HOME/Applications/Gemini & Antigravity FX.app"
-     ```
-2. **启动 Gemini / Antigravity 未触发特效**：
-   - 请确认菜单栏图标已运行且「监听打开自动触发特效」已开启；
-   - 默认在应用冷启动时触发；若希望应用从后台切回前台也触发，可在控制面板开启「从后台重新切回前台时也触发」（冷却 15 秒）。
-3. **卸载方法**：
-   - 在菜单栏关闭「开机自动静默驻留」后退出应用，再删除 `~/Applications/Gemini & Antigravity FX.app`（以及如仍存在的 `~/Library/LaunchAgents/com.dede.gemini-antigravity-fx.plist`）。
+在控制面板关闭「登录时启动」，从菜单栏退出特效监听，再移除 `~/Applications/Gemini & Antigravity FX.app`。登录配置文件位于 `~/Library/LaunchAgents/com.dede.gemini-antigravity-fx.plist`。

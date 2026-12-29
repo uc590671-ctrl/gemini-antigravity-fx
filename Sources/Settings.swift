@@ -28,6 +28,11 @@ final class FXSettings {
         ])
     }
 
+    var classic: Bool {
+        get { defaults.bool(forKey: "fx.classic") }
+        set { defaults.set(newValue, forKey: "fx.classic"); notifyChanged() }
+    }
+
     var autoTrigger: Bool {
         get { defaults.bool(forKey: kAutoTrigger) }
         set { defaults.set(newValue, forKey: kAutoTrigger); notifyChanged() }

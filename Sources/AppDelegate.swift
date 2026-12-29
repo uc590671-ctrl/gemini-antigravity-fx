@@ -6,7 +6,13 @@ enum AppLauncher {
         FXLaunchMonitor.shared.markPlayed(mode)
         FXOverlayController.shared.play(mode: mode)
 
-        let path = mode == .gemini ? "/Applications/Gemini.app" : "/Applications/Antigravity.app"
+        let path: String
+        switch mode {
+        case .gemini: path = "/Applications/Gemini.app"
+        case .antigravity: path = "/Applications/Antigravity.app"
+        case .chatGPT: path = "/Applications/ChatGPT.app"
+        case .hello: return
+        }
         let url = URL(fileURLWithPath: path)
         if FileManager.default.fileExists(atPath: path) {
             let cfg = NSWorkspace.OpenConfiguration()
@@ -32,19 +38,22 @@ final class FXLaunchMonitor {
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             let bid = app?.bundleIdentifier
             let name = app?.localizedName
-            MainActor.assumeIsolated { self?.handleLaunchEvent(bundleID: bid, appName: name) }
+            let bundle = app?.bundleURL?.lastPathComponent ?? app?.executableURL?.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+            MainActor.assumeIsolated { self?.handleLaunchEvent(bundleID: bid, appName: name, bundleFile: bundle) }
         }
         let o2 = wsnc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             let bid = app?.bundleIdentifier
             let name = app?.localizedName
-            MainActor.assumeIsolated { self?.handleLaunchEvent(bundleID: bid, appName: name) }
+            let bundle = app?.bundleURL?.lastPathComponent ?? app?.executableURL?.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+            MainActor.assumeIsolated { self?.handleLaunchEvent(bundleID: bid, appName: name, bundleFile: bundle) }
         }
         let o3 = wsnc.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             let bid = app?.bundleIdentifier
             let name = app?.localizedName
-            MainActor.assumeIsolated { self?.handleActivateEvent(bundleID: bid, appName: name) }
+            let bundle = app?.bundleURL?.lastPathComponent ?? app?.executableURL?.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().lastPathComponent
+            MainActor.assumeIsolated { self?.handleActivateEvent(bundleID: bid, appName: name, bundleFile: bundle) }
         }
         observers = [o1, o2, o3]
     }
@@ -55,33 +64,41 @@ final class FXLaunchMonitor {
         lastActivateTime[mode] = now
     }
 
-    private func classify(bundleID: String?, appName: String?) -> FXMode? {
+    private func classify(bundleID: String?, appName: String?, bundleFile: String? = nil) -> FXMode? {
+        // Both local apps use com.openai.codex. Prefer the actual running bundle
+        // over the shared ID or a cached display name. Ignore Electron helpers.
+        let file = bundleFile?.lowercased()
+        if file == "codex.app" || file?.contains("helper") == true { return nil }
+        if file == "chatgpt.app" { return .chatGPT }
         if let bid = bundleID?.lowercased() {
+            if bid == "com.openai.chat" || bid == "com.openai.chatgpt" { return .chatGPT }
+            if bid == "com.openai.codex" { return appName?.lowercased() == "chatgpt" ? .chatGPT : nil }
             if bid == "com.dede.gemini-antigravity-fx" { return nil }
             if bid == "com.google.geminimacos" || bid == "com.google.gemini" { return .gemini }
             if bid == "com.google.antigravity" || bid == "com.google.antigravity-ide" { return .antigravity }
         }
         if let name = appName?.lowercased() {
             if name.contains("fx") { return nil }
+            if name == "chatgpt" { return .chatGPT }
             if name == "gemini" { return .gemini }
             if name == "antigravity" || name == "antigravity ide" { return .antigravity }
         }
         return nil
     }
 
-    private func handleLaunchEvent(bundleID: String?, appName: String?) {
+    private func handleLaunchEvent(bundleID: String?, appName: String?, bundleFile: String? = nil) {
         guard FXSettings.shared.autoTrigger,
-              let mode = classify(bundleID: bundleID, appName: appName) else { return }
+              let mode = classify(bundleID: bundleID, appName: appName, bundleFile: bundleFile) else { return }
         let now = CACurrentMediaTime()
         if let prev = lastTriggerTime[mode], now - prev < 4.5 { return }
         markPlayed(mode)
         FXOverlayController.shared.play(mode: mode)
     }
 
-    private func handleActivateEvent(bundleID: String?, appName: String?) {
+    private func handleActivateEvent(bundleID: String?, appName: String?, bundleFile: String? = nil) {
         guard FXSettings.shared.autoTrigger,
               FXSettings.shared.triggerOnUnhide,
-              let mode = classify(bundleID: bundleID, appName: appName) else { return }
+              let mode = classify(bundleID: bundleID, appName: appName, bundleFile: bundleFile) else { return }
         let now = CACurrentMediaTime()
         if let prevLaunch = lastTriggerTime[mode], now - prevLaunch < 5.0 { return }
         if let prevAct = lastActivateTime[mode], now - prevAct < 15.0 { return }
@@ -160,7 +177,7 @@ final class FXAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = item.button {
             button.image = makeMenuBarTemplateIcon()
-            button.toolTip = "Gemini & Antigravity 启动特效 · hello, Dede"
+            button.toolTip = "棱光 · 应用启动特效"
         }
         let menu = NSMenu()
         menu.delegate = self
@@ -173,7 +190,7 @@ final class FXAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let s = FXSettings.shared
 
         let header = NSMenuItem(
-            title: s.autoTrigger ? "● 正在监听 Gemini & Antigravity · hello, Dede" : "○ 自动监听已暂停",
+            title: s.autoTrigger ? "正在监听 Gemini、Antigravity 和 ChatGPT" : "自动监听已暂停",
             action: nil,
             keyEquivalent: ""
         )
@@ -181,15 +198,19 @@ final class FXAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(header)
         menu.addItem(.separator())
 
-        let pGem = NSMenuItem(title: "✨ 预览 Gemini + hello, Dede", action: #selector(menuPreviewGemini), keyEquivalent: "1")
+        let pGem = NSMenuItem(title: "预览 Gemini", action: #selector(menuPreviewGemini), keyEquivalent: "1")
         pGem.target = self
         menu.addItem(pGem)
 
-        let pAG = NSMenuItem(title: "🚀 预览 Antigravity + hello, Dede", action: #selector(menuPreviewAG), keyEquivalent: "2")
+        let pAG = NSMenuItem(title: "预览 Antigravity", action: #selector(menuPreviewAG), keyEquivalent: "2")
         pAG.target = self
         menu.addItem(pAG)
 
-        let pHello = NSMenuItem(title: "✍️ 预览 Apple 风格「hello, Dede」", action: #selector(menuPreviewHello), keyEquivalent: "3")
+        let pGPT = NSMenuItem(title: "预览 ChatGPT", action: #selector(menuPreviewGPT), keyEquivalent: "4")
+        pGPT.target = self
+        menu.addItem(pGPT)
+
+        let pHello = NSMenuItem(title: "预览登录问候「hello, Dede」", action: #selector(menuPreviewHello), keyEquivalent: "3")
         pHello.target = self
         menu.addItem(pHello)
 
@@ -203,9 +224,18 @@ final class FXAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         oAG.target = self
         menu.addItem(oAG)
 
+        let oGPT = NSMenuItem(title: "打开 ChatGPT（伴随特效）", action: #selector(menuLaunchGPT), keyEquivalent: "")
+        oGPT.target = self
+        menu.addItem(oGPT)
+
         menu.addItem(.separator())
 
-        let autoItem = NSMenuItem(title: "监听打开自动触发特效", action: #selector(menuToggleAuto), keyEquivalent: "")
+        let classicItem = NSMenuItem(title: "使用原版特效", action: #selector(menuToggleClassic), keyEquivalent: "")
+        classicItem.target = self
+        classicItem.state = s.classic ? .on : .off
+        menu.addItem(classicItem)
+
+        let autoItem = NSMenuItem(title: "应用启动时播放", action: #selector(menuToggleAuto), keyEquivalent: "")
         autoItem.target = self
         autoItem.state = s.autoTrigger ? .on : .off
         menu.addItem(autoItem)
@@ -215,19 +245,19 @@ final class FXAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         helloItem.state = s.showHelloCalligraphy ? .on : .off
         menu.addItem(helloItem)
 
-        let dimItem = NSMenuItem(title: "柔光微暗背景聚焦", action: #selector(menuToggleDim), keyEquivalent: "")
+        let dimItem = NSMenuItem(title: "轻微调暗背景", action: #selector(menuToggleDim), keyEquivalent: "")
         dimItem.target = self
         dimItem.state = s.focusDim ? .on : .off
         menu.addItem(dimItem)
 
-        let loginItem = NSMenuItem(title: "开机自动静默驻留", action: #selector(menuToggleLogin), keyEquivalent: "")
+        let loginItem = NSMenuItem(title: "登录时启动", action: #selector(menuToggleLogin), keyEquivalent: "")
         loginItem.target = self
         loginItem.state = s.launchAtLogin ? .on : .off
         menu.addItem(loginItem)
 
         menu.addItem(.separator())
 
-        let panelItem = NSMenuItem(title: "打开预览与控制面板...", action: #selector(menuOpenPanel), keyEquivalent: ",")
+        let panelItem = NSMenuItem(title: "打开控制面板…", action: #selector(menuOpenPanel), keyEquivalent: ",")
         panelItem.target = self
         menu.addItem(panelItem)
 
@@ -271,9 +301,12 @@ final class FXAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func menuPreviewGemini() { FXOverlayController.shared.play(mode: .gemini) }
     @objc private func menuPreviewAG() { FXOverlayController.shared.play(mode: .antigravity) }
+    @objc private func menuPreviewGPT() { FXOverlayController.shared.play(mode: .chatGPT) }
+    @objc private func menuLaunchGPT() { AppLauncher.launchAndPlay(.chatGPT) }
     @objc private func menuPreviewHello() { FXOverlayController.shared.play(mode: .hello) }
     @objc private func menuLaunchGemini() { AppLauncher.launchAndPlay(.gemini) }
     @objc private func menuLaunchAG() { AppLauncher.launchAndPlay(.antigravity) }
+    @objc private func menuToggleClassic() { FXSettings.shared.classic.toggle() }
     @objc private func menuToggleAuto() { FXSettings.shared.autoTrigger.toggle() }
     @objc private func menuToggleHello() { FXSettings.shared.showHelloCalligraphy.toggle() }
     @objc private func menuToggleDim() { FXSettings.shared.focusDim.toggle() }
