@@ -2,24 +2,39 @@
 
 打开 Gemini、Antigravity、Antigravity IDE 或 ChatGPT 时，菜单栏里的 **Gemini & Antigravity FX** 会在桌面上播放一段透明动画。动画由 Swift 和 Metal 实时渲染，播放期间可以照常点击窗口。
 
-**[下载 v2.2.0 · Apple 芯片 Mac](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/GeminiAntigravityFX-macOS-arm64.zip)** · [观看三款动画的演示视频](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/Prism-FX-2.2.mp4) · [所有版本](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases)
+**[下载 v2.2.0 · Apple 芯片 Mac](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/GeminiAntigravityFX-macOS-arm64.zip)** · [下载三款启动动画合辑](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/Prism-FX-2.2.mp4) · [所有版本](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases)
+
+## 启动动画
 
 | Gemini | Antigravity | ChatGPT |
 | :---: | :---: | :---: |
-| ![光带汇聚成四角星](Assets/gemini_prism.png) | ![图标从光弧中升起](Assets/antigravity_prism.png) | ![六束银青色光带交织成结](Assets/chatgpt_prism.png) |
+| [![光带汇聚成四角星，手写 hello, Dede](Docs/Previews/gemini.webp)](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/Gemini-FX-2.2.mp4) | [![图标从光弧中升起，显示 Welcome home](Docs/Previews/antigravity.webp)](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/Antigravity-FX-2.2.mp4) | [![六束光带交织成结，显示你好，世界](Docs/Previews/chatgpt.webp)](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/ChatGPT-FX-2.2.mp4) |
 | 星光汇聚 · 2.35 秒 | 悬浮光弧 · 2.45 秒 | 银青光结 · 2.45 秒 |
+| [下载 Gemini 视频](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/Gemini-FX-2.2.mp4) | [下载 Antigravity 视频](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/Antigravity-FX-2.2.mp4) | [下载 ChatGPT 视频](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/ChatGPT-FX-2.2.mp4) |
 
-表中时长包含问候语。关闭问候语后，每段动画缩短约 0.9 秒。演示视频使用深色背景，实际播放时可以看见自己的桌面。
+点击动图可下载对应的 **1080p、60 fps MP4**。Antigravity IDE 使用同一款悬浮光弧动画。动图在文字写完后会短暂停留，视频按实际速度播放。演示使用深色背景，实际播放时可以看见自己的桌面。
+
+表中时长包含问候语。关闭问候语后，每段动画缩短约 0.9 秒。
 
 ## 自定义问候语
 
 点击菜单栏图标，选择「打开控制面板…」，在三张预览卡片下的 **问候语** 输入框里修改文字。输入后自动保存到本机。点击「预览登录问候」查看全屏效果，也可以在任一应用下点击「预览动画」。
 
-三款启动动画和登录问候共用一行文字，支持中文、英文和混排。长句会自动缩小，短句更容易看清。演示视频依次展示默认的 `hello, Dede`、`Welcome home` 和 `你好，世界`。
+三款启动动画和登录问候共用一行文字，支持中文、英文和混排。长句会自动缩小，短句更容易看清。上方三款演示分别展示默认的 `hello, Dede`、`Welcome home` 和 `你好，世界`。
 
 - 自定义文字使用系统字体，随流光从左向右显现。默认问候语保留原来的连笔手写轨迹。
 - 点击「恢复默认」，或清空后按回车，即可还原 `hello, Dede`。
 - 如果只想看图标，关闭「在图标下方显示问候语」。登录问候单独控制。
+
+## 登录问候
+
+开启「登录时播放问候语」后，彩色笔尖会在登录 Mac 时写出问候语。下方展示默认手写动画。
+
+<p align="center">
+  <a href="https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/Login-Hello-FX-2.2.mp4"><img src="Docs/Previews/login.webp" width="420" alt="登录时手写 hello, Dede 的彩色动画"></a>
+</p>
+
+[下载登录问候视频 · 1080p MP4](https://github.com/uc590671-ctrl/gemini-antigravity-fx/releases/download/v2.2.0/Login-Hello-FX-2.2.mp4)
 
 ## 安装与升级
 
@@ -73,12 +88,14 @@ APP_BIN="$HOME/Applications/Gemini & Antigravity FX.app/Contents/MacOS/GeminiAnt
 
 `Sources/Prism.swift` 定义棱光材质、光弧与银色笔触，`Sources/Knot.swift` 生成 ChatGPT 的六股光带。`Sources/Greeting.swift` 使用 Core Text 排版自定义文字，交给 Metal 渲染。`Sources/FXRenderer.swift` 负责时间控制和 Metal 渲染，`Sources/AppDelegate.swift` 负责启动监听。构建所需的曲面数据与预览图均已包含在 `Assets/` 中。
 
-在仓库根目录执行以下命令，可离屏检查动画并导出 1080p、60 fps 的演示视频。请为视频指定尚不存在的输出文件。
+在仓库根目录执行以下命令，可离屏检查动画并导出 1080p、60 fps 的演示视频。请为视频指定尚不存在的输出文件。使用 `--gemini`、`--antigravity`、`--chatgpt` 或 `--hello` 可单独导出对应的演示。
 
 ```sh
 ./Tools/preview.sh
 ./Build/Preview --check
-./Build/Preview --movie "$PWD/Build/Prism.mp4"
+./Build/Preview --gemini --demo --movie "$PWD/Build/Gemini.mp4"
+./Build/Preview --antigravity --demo --movie "$PWD/Build/Antigravity.mp4"
+./Build/Preview --hello --movie "$PWD/Build/Login-Hello.mp4"
 ./Build/Preview --chatgpt --greeting "欢迎回来" --movie "$PWD/Build/ChatGPT.mp4"
 ./Build/Preview --demo --movie "$PWD/Build/Demo.mp4"
 ```

@@ -10,14 +10,16 @@ import ImageIO
 let args = CommandLine.arguments
 let res = FXMetalResources.shared
 let custom = args.firstIndex(of: "--greeting").flatMap { $0 + 1 < args.count ? args[$0+1] : nil }
+let launchModes: [FXMode] = [.gemini, .antigravity, .chatGPT]
+let selected = (launchModes + [.hello]).filter { args.contains("--" + $0.assetPrefix) }
+let modes = selected.isEmpty ? launchModes : selected
 var layouts = [FXMode: GreetingLayout]()
-for mode in [FXMode.gemini, .antigravity, .chatGPT] {
-    let example = mode == .gemini ? GreetingText.original : (mode == .antigravity ? "Welcome home" : "你好，世界")
+for mode in modes {
+    let example = mode == .chatGPT ? "你好，世界" : (mode == .antigravity ? "Welcome home" : GreetingText.original)
     let text = custom ?? (args.contains("--demo") ? example : GreetingText.original)
     layouts[mode] = GreetingLayout(text: text, mode: mode, classic: false, resources: res)
     if GreetingText.normalized(text) != GreetingText.original { precondition(layouts[mode] != nil) }
 }
-let modes: [FXMode] = CommandLine.arguments.contains("--chatgpt") ? [.chatGPT] : [.gemini,.antigravity,.chatGPT]
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 
 func makeTexture(_ w:Int, _ h:Int) -> MTLTexture {
@@ -37,7 +39,8 @@ func draw(_ target: MTLTexture, _ mode: FXMode, _ time: Float, hello: Bool = tru
     pass.colorAttachments[0].storeAction = .store
     let cmd = res.commandQueue.makeCommandBuffer()!
     let enc = cmd.makeRenderCommandEncoder(descriptor: pass)!
-    let fx = classic ? res.buildParticleBuffer(for: mode, seed: 0x4242_CAFE) : nil
+    let fx = (classic || mode == .hello)
+        ? res.buildParticleBuffer(for: mode, seed: 0x4242_CAFE, greeting: layouts[mode]) : nil
     res.encodeFrame(encoder: enc, mode: mode, withHello: hello,
         resolution: SIMD2(Float(target.width),Float(target.height)),time: time,dimStrength: dim,
         scaleFactor: 2,particleBuffer: fx?.0,particleCount: fx?.1 ?? 0,classic: classic, greeting: hello ? layouts[mode] : nil)
@@ -59,7 +62,7 @@ func savePNG(_ rgba:inout [UInt8], _ width:Int, _ height:Int, _ url:URL) {
 func thumbnails() {
     let w=1040,h=368
     let tex=makeTexture(1632,1408)
-    for mode in modes {
+    for mode in modes where mode != .hello {
         for classic in [false,true] {
             let time:Float = classic ? (mode == .gemini ? 1.27 : 1.04) : (mode == .gemini ? 0.75 : 0.78)
             draw(tex,mode,time,hello:false,classic:classic)
@@ -85,7 +88,7 @@ func thumbnails() {
 func checkFrames() {
     let tex = makeTexture(900,600)
     var bytes = [UInt8](repeating: 0, count: tex.width*tex.height*4)
-    for mode in modes {
+    for mode in modes where mode != .hello {
         for hello in [false,true] {
             let dur=mode.duration(withHello:hello)
             var last:Double=0
@@ -122,6 +125,7 @@ func preview(_ url: URL) throws {
     let w=1920,h=1080,fps:Int32=60
     let tex=makeTexture(w,1620)
     let writer=try AVAssetWriter(outputURL:url,fileType:.mp4)
+    writer.shouldOptimizeForNetworkUse = true
     let settings:[String:Any] = [
         AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey:w, AVVideoHeightKey:h,
         AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey:14_000_000, AVVideoAllowFrameReorderingKey:false,
